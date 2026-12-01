@@ -18,7 +18,7 @@ def section(text: str) -> str:
 
 
 def test_copies_agree_with_iplot_next_door(iplot_next_door):
-    for name in ("tools/check_deps.py", "tools/deps_allow.json"):
+    for name in ("tools/check_deps.py", "tools/deps_allow.json", "tools/review.py", "tools/claude_review.py"):
         assert (ROOT / name).read_bytes() == (iplot_next_door / name).read_bytes(), name
     ours = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert section(ours) == section((iplot_next_door / "AGENTS.md").read_text(encoding="utf-8"))
@@ -59,3 +59,50 @@ def test_a_file_named_like_the_stdlib_is_named_in_one_sentence(tmp_path):
     (folder / "iplot.py").write_text('"""示範。"""\n\n\ndef run(app):\n    app.log("好")\n', encoding="utf-8")
     (folder / "calendar.py").write_text("", encoding="utf-8")
     assert receive.dependency_problems(folder, {}) == ["自己的檔跟標準庫或 core、ui 同名（R12，calendar.py：calendar）"]
+
+
+# ---------- 審查機器人（iPLoT D188）：tools/review.py、tools/claude_review.py 逐字抄自 iPLoT ----------
+
+RISKY = '"""示範。"""\nimport os\n\n\ndef run(app):\n    os.system("ls")\n'
+RISKY_PROBLEM = "經過 shell 下指令（S3，iplot.py：run: os.system）"
+
+
+def test_review_problems_are_one_sentence_each(tmp_path):
+    folder = tmp_path / "整理桌面"
+    folder.mkdir()
+    (folder / "iplot.py").write_text(RISKY, encoding="utf-8")
+    assert receive.review_problems(folder) == [RISKY_PROBLEM]
+
+
+def test_review_looks_for_cycles_against_the_workshops_modules(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(receive.review, "review_folder", lambda folder, others: seen.append(others) or [])
+    assert receive.review_problems(tmp_path) == [] and seen == [ROOT / "modules"]
+
+
+def test_the_maintainers_risky_module_is_refused(repo, python310, tmp_path):
+    refused(repo, python310, tmp_path, 1, refuse("deps", problems=RISKY_PROBLEM).text, login="william10310406",
+            user_id=RA_ID, iplot=RISKY)
+
+
+def test_someone_elses_risky_module_is_received_with_a_warning(repo, python310, tmp_path):
+    api, _ = upload(repo, python310, tmp_path, 1, iplot=RISKY)
+    assert receive.DEPS_REMARK.format(problems=RISKY_PROBLEM) in api.comments[1][0]
+
+
+def test_claude_is_skipped_without_a_key(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    folder = tmp_path / "整理桌面"
+    folder.mkdir()
+    (folder / "iplot.py").write_text(RISKY, encoding="utf-8")
+    assert receive.claude_problems(folder, []) == ([], False)
+
+
+def test_claude_findings_become_sentences_and_only_severe_blocks(tmp_path, monkeypatch):
+    finding = {"category": "資訊安全", "file": "整理桌面/iplot.py", "line": 6, "why": "w", "fix": "f"}
+    result = {"summary": "看了", "findings": [{**finding, "severity": "建議", "title": "路徑沒檢查"},
+                                             {**finding, "severity": "小事", "title": "命名"}]}
+    monkeypatch.setattr(receive.claude_review, "review_upload", lambda folder, rules: (result, []))
+    assert receive.claude_problems(tmp_path, []) == (["Claude 審查（建議，iplot.py）：路徑沒檢查"], False)
+    result["findings"][0]["severity"] = "嚴重"
+    assert receive.claude_problems(tmp_path, [])[1] is True
