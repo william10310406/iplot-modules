@@ -22,9 +22,11 @@ from typing import Literal
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_deps  # noqa: E402
+import claude_review  # noqa: E402
 import gh  # noqa: E402
 import licensing  # noqa: E402
 import registry  # noqa: E402
+import review  # noqa: E402
 import source  # noqa: E402
 import zipcheck  # noqa: E402
 from say import MARK_RECEIVED, MARK_RETRY, SAY, Refusal, received_reply, refuse, short_reply  # noqa: E402
@@ -239,7 +241,7 @@ class Accepted:
     remarks: tuple[str, ...]
 
 
-DEPS_REMARK = ("這個模組沒照 iPLoT 寫模組的規則（repo 裡的 AGENTS.md）：{problems}。照樣收了；"
+DEPS_REMARK = ("這個模組沒照 iPLoT 寫模組的規則（repo 裡的 AGENTS.md）或沒過審查機器人：{problems}。照樣收了；"
                "不改的話，iPLoT 換版本時它比較容易壞。給 AI 助手改的話，叫它先讀 AGENTS.md。")
 RULE_NAMES = {"R1": "用名字碰別的模組", "R2": "import 了核心的內部", "R3": "猜環境", "R4": "第三方套件沒有退路或用了套件內部",
               "R5": "用到的沒寫在 NEEDS", "R11": "另開程序把錯誤輸出丟掉",
@@ -247,12 +249,32 @@ RULE_NAMES = {"R1": "用名字碰別的模組", "R2": "import 了核心的內部
 MAX_DEPS_SHOWN = 8
 
 
+def _shown(found: list[str]) -> list[str]:
+    return found[:MAX_DEPS_SHOWN] + ([f"還有 {len(found) - MAX_DEPS_SHOWN} 條"] if len(found) > MAX_DEPS_SHOWN else [])
+
+
 def dependency_problems(folder: Path, registry_data: dict) -> list[str]:
     """iPLoT 的依賴檢查（tools/check_deps.py，逐字抄自 iPLoT）找到、不在白名單上的違規，一條一句。"""
     names = check_deps.module_names() | {entry["name"] for entry in registry_data.values()}
-    found = [f"{RULE_NAMES.get(rule, rule)}（{rule}，{file.split('/', 2)[-1]}：{what}）"
-             for rule, file, what in check_deps.new_in(folder, names)]
-    return found[:MAX_DEPS_SHOWN] + ([f"還有 {len(found) - MAX_DEPS_SHOWN} 條"] if len(found) > MAX_DEPS_SHOWN else [])
+    return _shown([f"{RULE_NAMES.get(rule, rule)}（{rule}，{file.split('/', 2)[-1]}：{what}）"
+                   for rule, file, what in check_deps.new_in(folder, names)])
+
+
+def review_problems(folder: Path) -> list[str]:
+    """審查機器人的規則層（tools/review.py，逐字抄自 iPLoT，D188）：循環依賴（含跟工作坊已經有的模組）、資訊安全、屎山，一條一句。"""
+    return [f"{review.TITLES.get(rule, rule)}（{rule}，{file.split('/', 2)[-1]}：{what}）"
+            for rule, file, what in review.review_folder(folder, ROOT / "modules")]
+
+
+def claude_problems(folder: Path, rule_layer: list[str]) -> tuple[list[str], bool]:
+    """審查機器人的 Claude 層（tools/claude_review.py，逐字抄自 iPLoT）：嚴重與建議各一句；第二個值是有沒有「嚴重」。
+    沒設 ANTHROPIC_API_KEY 就跳過。只審程式，不審言論。上傳的東西只當資料交給 Claude，Claude 沒有工具可用。"""
+    result, _ = claude_review.review_upload(folder, "\n".join(rule_layer) or "規則層沒有找到問題。")
+    if not result:
+        return [], False
+    found = [f"Claude 審查（{f['severity']}，{f['file'].split('/', 1)[-1]}）：{f['title']}"
+             for f in result["findings"] if f["severity"] in ("嚴重", "建議")]
+    return found, claude_review.blocking(result)
 
 
 def examine(issue: dict, form: gh.Form, zip_path: Path, zip_sha256: str, root: Path, registry_data: dict,
@@ -274,8 +296,11 @@ def examine(issue: dict, form: gh.Form, zip_path: Path, zip_sha256: str, root: P
     if isinstance(checked, Refusal):
         return checked
     deps = dependency_problems(unpacked.folder, registry_data)
-    if deps and user_id == licensing.OWNER_RA_ID:  # 維護者的模組要守規則；別人的只警告（iPLoT D160、AGENTS.md）
-        return refuse("deps", problems="；".join(deps))
+    reviewed = review_problems(unpacked.folder)
+    judged, severe = claude_problems(unpacked.folder, reviewed)
+    if (deps or reviewed or severe) and user_id == licensing.OWNER_RA_ID:  # 維護者的要守規則；別人的只警告（iPLoT D160、D188）
+        return refuse("deps", problems="；".join(_shown(deps + reviewed + judged)))
+    deps = _shown(deps + reviewed + judged)
     entry = registry_data.get(k)
     licensed = licensing.apply(unpacked, user_id, login, now.year, (entry or {}).get("copyright", []), licenses,
                                registry_data, form.fork_of)
