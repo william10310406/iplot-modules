@@ -31,3 +31,4 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
+          IPLOT_REVIEW_SCOPE: modules  # 沒有基準：規則層只審這個 PR 動到的模組
