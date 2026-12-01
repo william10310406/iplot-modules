@@ -105,5 +105,6 @@ import requests                  # 沒有退路、也沒宣告
 ## 這個 repo 自己
 
 - 機器人與網站的程式在 `tools/`，改之前先跑 `python3 -m pytest -q`。
-- 從 iPLoT 抄來的檔（`tools/iplot_rules.py`、`tools/check_deps.py`、`tools/deps_allow.json`、這份的「寫模組」一節）不准只改這邊：先改 iPLoT，再抄過來。
+- 從 iPLoT 抄來的檔（`tools/iplot_rules.py`、`tools/check_deps.py`、`tools/deps_allow.json`、`tools/review.py`、`tools/review_tests.py`、`tools/claude_review.py`、這份的「寫模組」一節）不准只改這邊：先改 iPLoT，再抄過來。
 - 不准自己合併、發佈、刪模組或回覆別人的 issue：這些都要 William 先說好。
+- PR 有審查機器人（`.github/workflows/審查.yml`，iPLoT D188、D190）：刪測試、跳過、斷言變少、放寬檢查一律擋，Claude 留言審判斷題；確定是對的由 William 貼「審查-已確認」放行。

@@ -6,7 +6,8 @@ import gh
 ROOT = Path(__file__).resolve().parents[1]
 RECEIVE = ROOT / ".github/workflows/收模組.yml"
 TEST = ROOT / ".github/workflows/測試.yml"
-WORKFLOWS = [RECEIVE, TEST]
+REVIEW = ROOT / ".github/workflows/審查.yml"
+WORKFLOWS = [RECEIVE, TEST, REVIEW]
 FORM = ROOT / ".github/ISSUE_TEMPLATE/上傳模組.yml"
 CONFIG = ROOT / ".github/ISSUE_TEMPLATE/config.yml"
 
@@ -160,3 +161,12 @@ def test_form_warns_about_hidden_files():
 
 def test_blank_issues_are_disabled():
     assert text(CONFIG).strip() == "blank_issues_enabled: false"
+
+
+def test_review_runs_on_pull_request_never_target_and_only_comments():
+    """審查機器人（iPLoT D188、D190）：只讀程式、在 PR 上留言；不用 pull_request_target，fork 來的 PR 拿不到金鑰。"""
+    body = text(REVIEW)
+    assert "  pull_request:\n" in body and "pull_request_target" not in body
+    assert permissions_of(jobs(REVIEW)["review"]) == {"contents: read", "pull-requests: write", "issues: write"}
+    assert "persist-credentials: false" in body
+    assert "python tools/claude_review.py --pr" in body
