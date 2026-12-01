@@ -105,5 +105,6 @@ import requests                  # 沒有退路、也沒宣告
 ## 這個 repo 自己
 
 - 機器人與網站的程式在 `tools/`，改之前先跑 `python3 -m pytest -q`。
-- 從 iPLoT 抄來的檔（`tools/iplot_rules.py`、`tools/check_deps.py`、`tools/deps_allow.json`、這份的「寫模組」一節）不准只改這邊：先改 iPLoT，再抄過來。
+- 每個模組在做什麼：工作坊這邊的看網站上的 `模組地圖.md`（每次打網站由 `tools/module_map.py` 重新產生），iPLoT 隨附的看 iPLoT 的 `docs/模組地圖.md`。修 bug、審查之前先看：畫面上的一塊東西不一定是你打開的那個模組畫的。
+- 從 iPLoT 抄來的檔（`tools/iplot_rules.py`、`tools/check_deps.py`、`tools/deps_allow.json`、`tools/module_map.py`、這份的「寫模組」一節）不准只改這邊：先改 iPLoT，再抄過來。
 - 不准自己合併、發佈、刪模組或回覆別人的 issue：這些都要 William 先說好。
