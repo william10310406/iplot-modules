@@ -242,7 +242,8 @@ class Accepted:
 DEPS_REMARK = ("這個模組沒照 iPLoT 寫模組的規則（repo 裡的 AGENTS.md）：{problems}。照樣收了；"
                "不改的話，iPLoT 換版本時它比較容易壞。給 AI 助手改的話，叫它先讀 AGENTS.md。")
 RULE_NAMES = {"R1": "用名字碰別的模組", "R2": "import 了核心的內部", "R3": "猜環境", "R4": "第三方套件沒有退路或用了套件內部",
-              "R5": "用到的沒寫在 NEEDS", "R11": "另開程序把錯誤輸出丟掉"}
+              "R5": "用到的沒寫在 NEEDS", "R11": "另開程序把錯誤輸出丟掉",
+              "R12": "自己的檔跟標準庫或 core、ui 同名"}
 MAX_DEPS_SHOWN = 8
 
 
