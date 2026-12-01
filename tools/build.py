@@ -4,14 +4,23 @@
 一筆一筆各自 try：讀不了、打不了的那一筆跳過、寫進 summary，其他照發。zip 的時間、權限固定：內容一樣，sha256 就一樣。
 說明與 ICON 從 modules/<名稱>/iplot.py 重新讀、重新截（registry.json 不存它們）。寫完自己驗一次，不過就失敗、不部署。
 上傳的東西只讀不執行。跑法：python -I tools/build.py site（GH_TOKEN、GITHUB_REPOSITORY 有就查現在的帳號名）。
+
+每一版都能下載（iPLoT D179，學 Minecraft 的「這個模組支援哪些版本」）：每一筆帶 min_api（iplot.py 的 MIN_API），
+與 versions（舊版）。舊版從 git 歷史打包：registry.json 裡某個版本被換掉之前，那個 commit 的 modules/<名稱>/；
+只收 iplot.py 寫了 MIN_API 的那幾版（William：「從 api 版本後開始」；沒寫的看不出能在哪一版 iPLoT 跑）。
+zip 放 模組/<名稱>/<版本>.zip，內容一樣 sha256 就一樣。不是 git repo、git 不能用時沒有舊版，照發最新的。
 """
 
 import argparse
 import hashlib
 import html
+import io
 import json
 import os
+import subprocess
 import sys
+import tarfile
+import tempfile
 import unicodedata
 import urllib.parse
 import zipfile
@@ -72,13 +81,17 @@ BLOCK = """<div class="box">
 <p><span class="icon">{icon}</span><strong>{name}</strong> <span class="muted">{version}</span></p>
 <p class="muted">上傳者：{author}</p>
 <p>{description}</p>
-{notes}{warning}<p><a href="{zip_url}">下載 {name}.zip</a></p>
+{notes}{warning}{fit}<p><a href="{zip_url}">下載 {name}.zip</a></p>
 <p class="sha">sha256 {sha256}</p>
-</div>"""
+{older}</div>"""
+FIT = '<p class="muted">要 iPLoT 指令集第 {need} 版以上（iPLoT 的 api_version）</p>\n'
+OLDER = '<details><summary class="muted">舊版</summary>\n<ul>\n{items}</ul>\n</details>\n'
+OLDER_ITEM = ('<li><a href="{zip_url}">{version}</a> <span class="muted">{fit}</span>'
+              '<div class="sha">sha256 {sha256}</div></li>\n')
 
 
-def pack(folder: Path, name: str, out_dir: Path) -> Path:
-    """folder 裡的一般檔打成 out_dir/<名稱>.zip，每一條在 <名稱>/ 底下；時間、權限固定，照路徑排序，沒有目錄條目。
+def pack(folder: Path, name: str, out_dir: Path, zip_name: str | None = None) -> Path:
+    """folder 裡的一般檔打成 out_dir/<名稱>.zip（舊版是 zip_name），每一條在 <名稱>/ 底下；時間、權限固定，照路徑排序，沒有目錄條目。
     不收符號連結；路徑任何一段在 SKIP 的不收。"""
     files: dict[str, Path] = {}
     for dirpath, dirnames, filenames in os.walk(folder):
@@ -93,7 +106,7 @@ def pack(folder: Path, name: str, out_dir: Path) -> Path:
                 continue
             files[rel] = path
     out_dir.mkdir(parents=True, exist_ok=True)
-    target = out_dir / f"{name}.zip"
+    target = out_dir / (zip_name or f"{name}.zip")
     with zipfile.ZipFile(target, "w") as z:
         for rel in sorted(files):
             info = zipfile.ZipInfo(f"{name}/{rel}", date_time=EPOCH)
@@ -104,6 +117,76 @@ def pack(folder: Path, name: str, out_dir: Path) -> Path:
                 while chunk := src.read(CHUNK):
                     dst.write(chunk)
     return target
+
+
+def _git(root: Path, *args: str) -> bytes:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, check=True, timeout=120).stdout
+
+
+def history(root: Path) -> dict[str, dict[str, tuple[str, dict]]]:
+    """registry.json 的歷史裡每個模組被換掉的舊版：{名稱: {版本: (commit, 那時 registry 的那一筆)}}。
+    commit 是換掉它的那個 commit 的上一個：那一版還在架上的最後樣子（中間只改檔、沒升版的也算進去）。
+    不是 git repo、git 不能用回 {}；某個 commit 的 registry.json 讀不懂就略過那一個。"""
+    if not (root / ".git").exists():  # 不是 repo 的最上層：不往上找到別的 repo
+        return {}
+    try:
+        commits = _git(root, "log", "--reverse", "--format=%H", "--", "registry.json").decode().split()
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    shelf: dict[str, tuple[str, dict]] = {}  # 名稱 → (現在架上的版本, 那一筆)
+    found: dict[str, dict[str, tuple[str, dict]]] = {}
+    for commit in commits:
+        try:
+            data = json.loads(_git(root, "show", f"{commit}:registry.json").decode("utf-8"))
+        except (OSError, subprocess.SubprocessError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        now = {}
+        for e in data.values():
+            if isinstance(e, dict) and isinstance(e.get("name"), str) and "version" in e and not e.get("reserved") \
+                    and not e.get("removed"):
+                now[e["name"]] = (str(e["version"]), e)
+        for name, (version, e) in shelf.items():
+            if now.get(name, (None,))[0] != version:
+                found.setdefault(name, {})[version] = (f"{commit}^", e)
+        shelf = now
+    return found
+
+
+def older_entries(entry: dict, root: Path, out: Path, base_url: str, past: dict[str, tuple[str, dict]]) -> list[dict]:
+    """這一筆的舊版（新的在前），每一版打成 模組/<名稱>/<版本>.zip。跟現在同一版的、iplot.py 沒寫 MIN_API 的、
+    拿不出來的那一版都略過（D179）。"""
+    name, result = entry["name"], []
+    for version, (commit, old) in past.items():
+        if version == str(entry["version"]) or not all(p.isdigit() for p in version.split(".")):  # 檔名用得到：只收數字版本
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                archive = _git(root, "archive", "--format=tar", commit, f"modules/{name}")
+                with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+                    members = [m for m in tar.getmembers() if m.isfile() or m.isdir()]  # 不收符號連結
+                    safe = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+                    tar.extractall(tmp, members=members, **safe)
+            except (OSError, subprocess.SubprocessError, tarfile.TarError):
+                continue
+            folder = Path(tmp) / "modules" / name
+            meta = read_meta(folder / "iplot.py")
+            if meta.error is not None or meta.min_api <= 0:
+                continue
+            zip_path = pack(folder, name, out / MODULES / name, f"{version}.zip")
+        notes = old.get("notes", "")
+        result.append({"version": version, "zip_url": url(base_url, MODULES, name, f"{version}.zip"),
+                       "sha256": hashlib.sha256(zip_path.read_bytes()).hexdigest(), "min_api": meta.min_api,
+                       "notes": notes if isinstance(notes, str) else ""})
+    return sorted(result, key=lambda v: _version_key(v["version"]), reverse=True)
+
+
+def _version_key(version: str):
+    try:
+        return (1, tuple(int(p) for p in version.partition("+")[0].split(".")))
+    except ValueError:
+        return (0, ())
 
 
 def publishable(registry_data: dict, root: Path) -> tuple[list[dict], list[str]]:
@@ -138,7 +221,7 @@ def author_of(api, entry: dict, cache: dict[int, str]) -> str:
     return cache[owner_id]
 
 
-def make_entry(entry: dict, root: Path, out: Path, base_url: str, api, cache) -> dict:
+def make_entry(entry: dict, root: Path, out: Path, base_url: str, api, cache, past=None) -> dict:
     """打這一筆的 zip，回 index.json 的那一筆。iplot.py 讀不了、要寫進 index.json 的字編不成 UTF-8（落單的代理字元）
     丟 ValueError；兩樣都在打 zip 之前查，跳過的那一筆不留 zip。"""
     name = entry["name"]
@@ -172,7 +255,11 @@ def make_entry(entry: dict, root: Path, out: Path, base_url: str, api, cache) ->
         "notes": notes,
         "author": author,
         "license": license_,
+        "min_api": meta.min_api,  # 0 是沒寫：每一版 iPLoT 都能裝（D179）
     }
+    older = older_entries(entry, root, out, base_url, past or {})
+    if older:
+        result["versions"] = older
     if warning is not None:
         result["warning"] = warning
     if entry.get("bundled") is True:  # iPLoT 隨附的模組（D166）：工作坊 1.2 起在這台沒有 .origin 時當成隨附的，不給覆蓋
@@ -195,9 +282,14 @@ def render_html(notice: str, uploads: list[dict]) -> str:
         warning = f'<p class="warn">⚠ {e(u["warning"])}</p>\n' if u.get("warning") else ""
         if u.get("license"):
             author += f"・授權：{u['license']}"
+        need = lambda v: FIT.format(need=e(v["min_api"])) if v.get("min_api") else ""  # noqa: E731
+        items = "".join(OLDER_ITEM.format(zip_url=e(v["zip_url"]), version=e(v["version"]), sha256=e(v["sha256"]),
+                                          fit=need(v).removeprefix('<p class="muted">').removesuffix("</p>\n"))
+                        for v in u.get("versions", []))
         blocks.append(BLOCK.format(icon=e(u["icon"]), name=e(u["name"]), version=e(u["version"]), author=e(author),
-                                   description=e(u["description"]), notes=notes, warning=warning,
-                                   zip_url=e(u["zip_url"]), sha256=e(u["sha256"])))
+                                   description=e(u["description"]), notes=notes, warning=warning, fit=need(u),
+                                   zip_url=e(u["zip_url"]), sha256=e(u["sha256"]),
+                                   older=OLDER.format(items=items) if items else ""))
     return PAGE.format(notice=e(notice), form_url=e(FORM_URL), blocks="\n".join(blocks))
 
 
@@ -228,6 +320,12 @@ def site_problems(out: Path, uploads: list[dict]) -> list[str]:
             shape = str(exc)
         if shape is not None:
             problems.append(f"「{u['name']}」：{shape}")
+        for v in u.get("versions", []):  # 舊版（D179）：一樣要在、sha256 對、收得下
+            old = out / MODULES / u["name"] / f"{v['version']}.zip"
+            if not old.is_file() or hashlib.sha256(old.read_bytes()).hexdigest() != v["sha256"]:
+                problems.append(f"「{u['name']}」{v['version']} 版的 zip 不在或 sha256 不對")
+            elif (shape := install_shape(old, u["name"])) is not None:
+                problems.append(f"「{u['name']}」{v['version']} 版：{shape}")
     return problems
 
 
@@ -267,10 +365,10 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, api=None) -> int:
         if token and repo:
             api = gh.Api(token, repo, os.environ.get("GITHUB_API_URL") or gh.API)
     entries, lines = publishable(registry_data, root)
-    uploads, cache = [], {}
+    uploads, cache, past = [], {}, history(root)
     for entry in entries:
         try:
-            uploads.append(make_entry(entry, root, out, args.base_url, api, cache))
+            uploads.append(make_entry(entry, root, out, args.base_url, api, cache, past.get(entry["name"])))
         except Exception as exc:  # noqa: BLE001
             lines.append(f"跳過「{entry.get('name', '')}」：{str(exc) or type(exc).__name__}")
     lines.append(f"發佈 {len(uploads)} 個模組")
