@@ -51,3 +51,11 @@ def test_someone_elses_module_is_received_with_a_warning(repo, python310, tmp_pa
 
 def test_check_deps_reads_this_repos_modules_for_names():
     assert check_deps.ROOT == ROOT and (ROOT / "modules").is_dir()
+
+
+def test_a_file_named_like_the_stdlib_is_named_in_one_sentence(tmp_path):
+    folder = tmp_path / "整理桌面"
+    folder.mkdir()
+    (folder / "iplot.py").write_text('"""示範。"""\n\n\ndef run(app):\n    app.log("好")\n', encoding="utf-8")
+    (folder / "calendar.py").write_text("", encoding="utf-8")
+    assert receive.dependency_problems(folder, {}) == ["自己的檔跟標準庫或 core、ui 同名（R12，calendar.py：calendar）"]
