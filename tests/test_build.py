@@ -120,7 +120,7 @@ def test_index_has_empty_modules_and_reads_with_read_listing(tmp_path):
     assert [u["name"] for u in uploads] == ["整理桌面"]
     assert notice == NOTICE
     assert set(index["uploads"][0]) == {"name", "version", "zip_url", "sha256", "description", "icon", "notes",
-                                        "author", "license", "warning"}
+                                        "author", "license", "warning", "min_api"}
 
 
 def test_old_workshop_sees_an_empty_list(tmp_path):
@@ -385,3 +385,61 @@ def test_build_runs_under_python_dash_i(tmp_path):
                           capture_output=True, text=True, encoding="utf-8")
     assert done.returncode == 0, done.stderr
     assert (root / "site" / "index.json").is_file()
+
+
+# 每一版都能下載（iPLoT D179）：舊版從 git 歷史打包，只收寫了 MIN_API 的那幾版
+
+def _commit(root, message):
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True, capture_output=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", message], cwd=root,
+                   check=True, capture_output=True)
+
+
+def _versioned_repo(tmp_path):
+    """整理桌面：0.1.0 沒寫 MIN_API；0.2.0 寫 6（之後又只改檔沒升版）；0.3.0 寫 7、是現在這一版。"""
+    root = make_repo(tmp_path, [entry("整理桌面", "0.1.0")])
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    _commit(root, "0.1.0")
+    for version, api, extra in (("0.2.0", 6, "x = 1\n"), ("0.2.0", 6, "x = 2\n"), ("0.3.0", 7, "x = 3\n")):
+        (root / "modules" / "整理桌面" / "iplot.py").write_text(IPLOT_PY + f"MIN_API = {api}\n" + extra, encoding="utf-8")
+        registry.write_json(root / "registry.json", {registry.key("整理桌面"): entry("整理桌面", version, notes=f"{version} 的話")})
+        _commit(root, version)
+    return root
+
+
+def test_older_versions_with_min_api_are_kept_and_downloadable(tmp_path):
+    root = _versioned_repo(tmp_path)
+    site = tmp_path / "site"
+    assert run(root, site) == 0
+    [upload] = index_of(site)["uploads"]
+    assert upload["version"] == "0.3.0" and upload["min_api"] == 7
+    [old] = upload["versions"]  # 0.1.0 沒寫 MIN_API：看不出能在哪一版 iPLoT 跑，不列
+    assert old["version"] == "0.2.0" and old["min_api"] == 6 and old["notes"] == "0.2.0 的話"
+    zip_path = site / "模組" / "整理桌面" / "0.2.0.zip"
+    assert old["zip_url"] == build.url(site.as_uri(), "模組", "整理桌面", "0.2.0.zip")
+    assert hashlib.sha256(zip_path.read_bytes()).hexdigest() == old["sha256"]
+    with zipfile.ZipFile(zip_path) as z:
+        assert z.namelist() == ["整理桌面/iplot.py"]
+        assert "x = 2" in z.read("整理桌面/iplot.py").decode("utf-8")  # 那一版還在架上的最後樣子
+    page = (site / "index.html").read_text(encoding="utf-8")
+    assert "舊版" in page and "0.2.0.zip" in page and "要 iPLoT 指令集第 7 版以上" in page
+
+
+def test_old_workshops_still_read_an_index_with_versions(tmp_path):
+    root = _versioned_repo(tmp_path)
+    site = tmp_path / "site"
+    assert run(root, site) == 0
+    [upload] = index_of(site)["uploads"]
+    assert install(tmp_path, upload) == "installed"  # 0.5.1 的工作坊不認得 versions、min_api，照裝最新的
+
+
+def test_same_history_builds_the_same_old_zip(tmp_path):
+    root = _versioned_repo(tmp_path)
+    one, two = tmp_path / "one", tmp_path / "two"
+    assert run(root, one) == 0 and run(root, two) == 0
+    assert index_of(one)["uploads"][0]["versions"][0]["sha256"] == index_of(two)["uploads"][0]["versions"][0]["sha256"]
+
+
+def test_no_git_history_means_no_older_versions(tmp_path):
+    site, index = built(tmp_path, [entry("整理桌面")])
+    assert "versions" not in index["uploads"][0] and build.history(tmp_path / "repo") == {}
