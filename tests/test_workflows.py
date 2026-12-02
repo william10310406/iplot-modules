@@ -170,4 +170,11 @@ def test_review_runs_on_pull_request_never_target_and_only_comments():
     assert permissions_of(jobs(REVIEW)["review"]) == {"contents: read", "pull-requests: write", "issues: write"}
     assert "persist-credentials: false" in body
     assert not [ln for ln in body.splitlines() if ln.strip().startswith("if:")]  # 略過的 job 算通過：不准依標籤略過
-    assert 'python "$RUNNER_TEMP/base/tools/claude_review.py" --pr' in body and "IPLOT_REVIEW_ROOT: ${{ github.workspace }}" in body  # 用 base 那份守門審 PR
+    assert 'python "$RUNNER_TEMP/base/tools/claude_review.py" --pr || code=$?' in body and "IPLOT_REVIEW_ROOT: ${{ github.workspace }}" in body  # 用 base 那份守門審 PR
+
+
+def test_review_job_uploads_the_record_and_still_fails_after():
+    """擋下來的那次也要有訓練紀錄（iPLoT D191）：上傳紀錄之後，最後一步才照審查結果紅；全程不用 if。"""
+    body = text(REVIEW)
+    assert body.index("uses: actions/upload-artifact@") < body.index('run: exit "$(cat "$RUNNER_TEMP/review-exit")"')
+    assert "IPLOT_REVIEW_RECORD: ${{ runner.temp }}/review-record" in body and "retention-days: 90" in body
