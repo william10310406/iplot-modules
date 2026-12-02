@@ -443,3 +443,10 @@ def test_same_history_builds_the_same_old_zip(tmp_path):
 def test_no_git_history_means_no_older_versions(tmp_path):
     site, index = built(tmp_path, [entry("整理桌面")])
     assert "versions" not in index["uploads"][0] and build.history(tmp_path / "repo") == {}
+
+
+def test_the_site_has_a_module_map(tmp_path):
+    """模組地圖（iPLoT D189）：每次打網站都照現在的模組重新產生，所以不會過時。"""
+    site, _ = built(tmp_path, [entry("整理桌面")])
+    text = (site / "模組地圖.md").read_text(encoding="utf-8")
+    assert text.startswith("# 工作坊的模組地圖") and "整理桌面" in text

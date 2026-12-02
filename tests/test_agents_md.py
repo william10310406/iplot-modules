@@ -18,7 +18,8 @@ def section(text: str) -> str:
 
 
 def test_copies_agree_with_iplot_next_door(iplot_next_door):
-    for name in ("tools/check_deps.py", "tools/deps_allow.json", "tools/review.py", "tools/claude_review.py", "tools/review_tests.py"):
+    for name in ("tools/check_deps.py", "tools/deps_allow.json", "tools/review.py", "tools/claude_review.py",
+                 "tools/review_tests.py", "tools/module_map.py"):
         assert (ROOT / name).read_bytes() == (iplot_next_door / name).read_bytes(), name
     ours = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert section(ours) == section((iplot_next_door / "AGENTS.md").read_text(encoding="utf-8"))
