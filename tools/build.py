@@ -29,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import gh  # noqa: E402
+import module_map  # noqa: E402
 import registry  # noqa: E402
 from iplot_rules import SKIP, install_shape, read_listing, read_meta, url  # noqa: E402
 from say import clip  # noqa: E402
@@ -383,6 +384,11 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, api=None) -> int:
     except OSError as exc:
         summary([*lines, f"index.json、index.html 寫不出來：{exc}"])
         return 1
+    try:  # 模組地圖（iPLoT D189）：每次打網站都照現在的模組重新產生，所以不會過時；寫不出來不擋部署
+        (out / "模組地圖.md").write_text(module_map.render(root / "modules", root / "tools" / "contracts.json",
+                                                         "# 工作坊的模組地圖"), encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        lines.append(f"模組地圖.md 寫不出來：{exc}")
     if problems := site_problems(out, uploads):
         summary([*lines, *problems])
         return 1
