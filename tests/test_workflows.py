@@ -169,4 +169,5 @@ def test_review_runs_on_pull_request_never_target_and_only_comments():
     assert "  pull_request:\n" in body and "pull_request_target" not in body
     assert permissions_of(jobs(REVIEW)["review"]) == {"contents: read", "pull-requests: write", "issues: write"}
     assert "persist-credentials: false" in body
+    assert not [ln for ln in body.splitlines() if ln.strip().startswith("if:")]  # 略過的 job 算通過：不准依標籤略過
     assert 'python "$tool" --pr' in body and "IPLOT_REVIEW_ROOT: ${{ github.workspace }}" in body  # 用 base 那份守門審 PR
