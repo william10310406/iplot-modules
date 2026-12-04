@@ -14,6 +14,7 @@ concurrency:
 jobs:
   receive:
     runs-on: ubuntu-latest
+    environment: receive  # 部署金鑰放在這個 environment，只准 main 跑的 job 拿到；別的分支的 workflow 拿不到
     timeout-minutes: 30
     permissions:
       contents: write
@@ -22,6 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: |
@@ -30,10 +32,24 @@ jobs:
       - run: python3.10 -c "import sys; print(sys.version)"
       # 審查機器人的 Claude 層（iPLoT D188）：沒設 ANTHROPIC_API_KEY 就跳過；上傳的東西只當資料交給 Claude，不執行
       - run: python -m pip install "anthropic>=2.15,<3"
-      - run: python -I tools/receive.py
+      # 收下的模組要推進 main，main 保護（D190）只讓例外名單上的推：用部署金鑰推（2026-12-04 William 選；
+      # Actions 內建的 token 加不進例外名單）。金鑰只在這一步、只寫成檔給 git 用：環境變數先拿掉、跑完就刪，
+      # 別的步驟與 job 都拿不到；GitHub 的主機金鑰寫死，不接受第一次看到的。
+      - run: |
+          [ -n "$RECEIVE_DEPLOY_KEY" ] || { echo "::error::還沒設定 RECEIVE_DEPLOY_KEY：收件機器人推不上 main（D190 保護）。請照 PR #76 的步驟加部署金鑰與 secret。"; exit 1; }
+          key="$RUNNER_TEMP/receive_deploy_key"; hosts="$RUNNER_TEMP/receive_known_hosts"
+          trap 'rm -f "$key" "$hosts"' EXIT
+          ( umask 077; printf '%s\n' "$RECEIVE_DEPLOY_KEY" > "$key" )
+          unset RECEIVE_DEPLOY_KEY
+          # 主機金鑰來源：https://api.github.com/meta 的 ssh_keys，2026-12-04 核對；GitHub 換了就照那裡更新這一行。
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$hosts"
+          git remote set-url origin "git@github.com:${GITHUB_REPOSITORY}.git"
+          export GIT_SSH_COMMAND="ssh -i '$key' -o IdentitiesOnly=yes -o UserKnownHostsFile='$hosts' -o StrictHostKeyChecking=yes"
+          python -I tools/receive.py
         env:
           GH_TOKEN: ${{ github.token }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          RECEIVE_DEPLOY_KEY: ${{ secrets.RECEIVE_DEPLOY_KEY }}
   build:
     needs: receive
     if: ${{ !cancelled() }}
