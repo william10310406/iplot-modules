@@ -54,7 +54,6 @@ jobs:
     needs: receive
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    environment: receive  # 部署金鑰放在這個 environment，只准 main 跑的 job 拿到；別的分支的 workflow 拿不到
     timeout-minutes: 10
     permissions:
       contents: read
@@ -76,7 +75,6 @@ jobs:
     needs: build
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
-    environment: receive  # 部署金鑰放在這個 environment，只准 main 跑的 job 拿到；別的分支的 workflow 拿不到
     timeout-minutes: 10
     permissions:
       pages: write

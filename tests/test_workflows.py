@@ -112,6 +112,7 @@ def test_receive_pushes_with_the_deploy_key_only_in_its_own_step():
     assert not re.search(r"secrets\s*\[|toJSON\(\s*secrets", "".join(line for _, line in mentions))
     receive = jobs(RECEIVE)["receive"]
     assert any(line.startswith("    environment: receive") for line in receive)
+    assert [n for n, ls in jobs(RECEIVE).items() if any("environment: receive" in line for line in ls)] == ["receive"]
     steps = "\n".join(receive).split("\n      - ")
     assert all(s.count("RECEIVE_DEPLOY_KEY") == 0 for s in steps if "python -I tools/receive.py" not in s)
     assert "          RECEIVE_DEPLOY_KEY: ${{ secrets.RECEIVE_DEPLOY_KEY }}" in receive
