@@ -109,7 +109,9 @@ def test_receive_pushes_with_the_deploy_key_only_in_its_own_step():
     receive = jobs(RECEIVE)["receive"]
     assert "          RECEIVE_DEPLOY_KEY: ${{ secrets.RECEIVE_DEPLOY_KEY }}" in receive
     assert "          persist-credentials: false" in receive and not any("ssh-key" in line for line in receive)
-    step = "\n".join(receive)
+    steps = "\n".join(receive).split("\n      - ")
+    [step] = [s for s in steps if "python -I tools/receive.py" in s]  # 只看收件那一步，不看整個 job
+    assert "RECEIVE_DEPLOY_KEY: ${{ secrets.RECEIVE_DEPLOY_KEY }}" in step
     assert "trap 'rm -f \"$key\" \"$hosts\"' EXIT" in step and "unset RECEIVE_DEPLOY_KEY" in step
     assert step.index('[ -n "$RECEIVE_DEPLOY_KEY" ] || {') < step.index("python -I tools/receive.py")  # 沒設金鑰就先停，不收到一半才推不上
     assert "StrictHostKeyChecking=yes" in step and step.index("unset RECEIVE_DEPLOY_KEY") < step.index("python -I tools/receive.py")
