@@ -271,12 +271,12 @@
     "name": "Lean",
     "owner_id": 71483597,
     "owner": "william10310406",
-    "version": "0.1.1",
-    "notes": "### 修正\n- 連不上 adam.math.hhu.de 時，括號裡的原因是中文（逾時、沒有網路、憑證、網站回了錯誤），不再貼 Python 的英文。",
-    "issue": 32,
-    "updated": "2026-11-15",
+    "version": "0.2.0",
+    "notes": "遊戲伺服器把 reals-game 清掉時（例如伺服器改版），按下去不再直接跳出英文的 404 頁：先問伺服器遊戲在不在，不在就打開匯入頁，用中文說怎麼重新匯入。",
+    "issue": 74,
+    "updated": "2026-12-04",
     "license": "MIT",
-    "license_issue": 32,
+    "license_issue": 74,
     "copyright": [
       [
         2026,
