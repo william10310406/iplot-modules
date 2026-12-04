@@ -100,6 +100,13 @@ def test_receive_and_build_check_out_main():
         assert lines[i + 2].strip() == "ref: main"
 
 
+def test_receive_pushes_with_the_deploy_key():
+    """main 保護（D190）擋 Actions 內建 token 直推；收件用例外名單上的部署金鑰推（2026-12-04）。"""
+    found = jobs(RECEIVE)
+    assert "          ssh-key: ${{ secrets.RECEIVE_DEPLOY_KEY }}" in found["receive"]
+    assert "ssh-key" not in found["build"] and "RECEIVE_DEPLOY_KEY" not in text(TEST) + text(REVIEW)
+
+
 def test_build_and_deploy_survive_a_failed_receive():
     found = jobs(RECEIVE)
     assert "    if: ${{ !cancelled() }}" in found["build"]
