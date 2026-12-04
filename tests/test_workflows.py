@@ -100,11 +100,18 @@ def test_receive_and_build_check_out_main():
         assert lines[i + 2].strip() == "ref: main"
 
 
-def test_receive_pushes_with_the_deploy_key():
-    """main 保護（D190）擋 Actions 內建 token 直推；收件用例外名單上的部署金鑰推（2026-12-04）。"""
-    found = jobs(RECEIVE)
-    assert "          ssh-key: ${{ secrets.RECEIVE_DEPLOY_KEY }}" in found["receive"]
-    assert "ssh-key" not in found["build"] and "RECEIVE_DEPLOY_KEY" not in text(TEST) + text(REVIEW)
+def test_receive_pushes_with_the_deploy_key_only_in_its_own_step():
+    """main 保護（D190）擋 Actions 內建 token 直推；收件用例外名單上的部署金鑰推（2026-12-04）。
+    金鑰能繞過 main 保護：整個 .github/workflows 只准 receive 那一步拿到，checkout 不留憑證，用完就刪。"""
+    everywhere = [(p.name, line) for p in sorted((ROOT / ".github/workflows").glob("*.yml"))
+                  for line in text(p).splitlines() if "secrets.RECEIVE_DEPLOY_KEY" in line]
+    assert everywhere == [(RECEIVE.name, "          RECEIVE_DEPLOY_KEY: ${{ secrets.RECEIVE_DEPLOY_KEY }}")]
+    receive = jobs(RECEIVE)["receive"]
+    assert "          RECEIVE_DEPLOY_KEY: ${{ secrets.RECEIVE_DEPLOY_KEY }}" in receive
+    assert "          persist-credentials: false" in receive and not any("ssh-key" in line for line in receive)
+    step = "\n".join(receive)
+    assert "trap 'rm -f \"$key\" \"$hosts\"' EXIT" in step and "unset RECEIVE_DEPLOY_KEY" in step
+    assert "StrictHostKeyChecking=yes" in step and step.index("unset RECEIVE_DEPLOY_KEY") < step.index("python -I tools/receive.py")
 
 
 def test_build_and_deploy_survive_a_failed_receive():
