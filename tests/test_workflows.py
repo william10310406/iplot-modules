@@ -102,14 +102,20 @@ def test_receive_and_build_check_out_main():
 
 def test_receive_pushes_with_the_deploy_key_only_in_its_own_step():
     """main 保護（D190）擋 Actions 內建 token 直推；收件用例外名單上的部署金鑰推（2026-12-04）。
-    金鑰能繞過 main 保護：整個 .github/workflows 只准 receive 那一步拿到，checkout 不留憑證，用完就刪。"""
-    everywhere = [(p.name, line) for p in sorted((ROOT / ".github/workflows").glob("*.yml"))
-                  for line in text(p).splitlines() if "secrets.RECEIVE_DEPLOY_KEY" in line]
-    assert everywhere == [(RECEIVE.name, "          RECEIVE_DEPLOY_KEY: ${{ secrets.RECEIVE_DEPLOY_KEY }}")]
+    金鑰能繞過 main 保護。真正的存取限制是 environment `receive` 只准 main（William 在網頁上設）；
+    這條測試只防不小心在別處引用：receive 那一步以外不准提到這把金鑰、不准整包讀 secrets；checkout 不留憑證，用完就刪。"""
+    mentions = [(p.name, line) for p in sorted((ROOT / ".github/workflows").glob("*.yml"))
+                for line in text(p).splitlines()
+                if "RECEIVE_DEPLOY_KEY" in line or re.search(r"secrets\s*\[|toJSON\(\s*secrets", line)]
+    assert [m for m in mentions if "${{ secrets.RECEIVE_DEPLOY_KEY }}" in m[1]] == [
+        (RECEIVE.name, "          RECEIVE_DEPLOY_KEY: ${{ secrets.RECEIVE_DEPLOY_KEY }}")]
+    assert not re.search(r"secrets\s*\[|toJSON\(\s*secrets", "".join(line for _, line in mentions))
     receive = jobs(RECEIVE)["receive"]
+    assert any(line.startswith("    environment: receive") for line in receive)
+    steps = "\n".join(receive).split("\n      - ")
+    assert all(s.count("RECEIVE_DEPLOY_KEY") == 0 for s in steps if "python -I tools/receive.py" not in s)
     assert "          RECEIVE_DEPLOY_KEY: ${{ secrets.RECEIVE_DEPLOY_KEY }}" in receive
     assert "          persist-credentials: false" in receive and not any("ssh-key" in line for line in receive)
-    steps = "\n".join(receive).split("\n      - ")
     [step] = [s for s in steps if "python -I tools/receive.py" in s]  # 只看收件那一步，不看整個 job
     assert "RECEIVE_DEPLOY_KEY: ${{ secrets.RECEIVE_DEPLOY_KEY }}" in step
     assert "trap 'rm -f \"$key\" \"$hosts\"' EXIT" in step and "unset RECEIVE_DEPLOY_KEY" in step
