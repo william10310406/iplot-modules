@@ -40,6 +40,7 @@ jobs:
           trap 'rm -f "$key" "$hosts"' EXIT
           ( umask 077; printf '%s\n' "$RECEIVE_DEPLOY_KEY" > "$key" )
           unset RECEIVE_DEPLOY_KEY
+          # 主機金鑰來源：https://api.github.com/meta 的 ssh_keys，2026-12-04 核對；GitHub 換了就照那裡更新這一行。
           echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$hosts"
           git remote set-url origin "git@github.com:${GITHUB_REPOSITORY}.git"
           export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$hosts -o StrictHostKeyChecking=yes"
