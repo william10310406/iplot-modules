@@ -35,6 +35,7 @@ jobs:
       # Actions 內建的 token 加不進例外名單）。金鑰只在這一步、只寫成檔給 git 用：環境變數先拿掉、跑完就刪，
       # 別的步驟與 job 都拿不到；GitHub 的主機金鑰寫死，不接受第一次看到的。
       - run: |
+          [ -n "$RECEIVE_DEPLOY_KEY" ] || { echo "::error::還沒設定 RECEIVE_DEPLOY_KEY：收件機器人推不上 main（D190 保護）。請照 PR #76 的步驟加部署金鑰與 secret。"; exit 1; }
           key="$RUNNER_TEMP/receive_deploy_key"; hosts="$RUNNER_TEMP/receive_known_hosts"
           trap 'rm -f "$key" "$hosts"' EXIT
           ( umask 077; printf '%s\n' "$RECEIVE_DEPLOY_KEY" > "$key" )
