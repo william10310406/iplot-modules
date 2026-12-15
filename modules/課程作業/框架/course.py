@@ -635,16 +635,20 @@ def _read(stream, kind, log, tail=None) -> tuple[bool, bool]:
         line = raw.rstrip("\r\n")
         if line == mark:
             shown = True
-        elif start is not None and line == start:
+            continue
+        if start is not None and line == start:
             block = []
-        elif block is not None and line == end:
-            for said in block:
-                log(said)
-            block, handed = None, True
-        elif block is not None:
+            continue
+        if block is None:
+            if tail is not None:
+                tail.append(raw)
+            continue
+        if line != end:
             block.append(line)
-        elif tail is not None:
-            tail.append(raw)
+            continue
+        for said in block:
+            log(said)
+        block, handed = None, True
     return shown, handed
 
 
@@ -662,15 +666,16 @@ def _watch(proc, kind, file: Path, python: Path, popen, log) -> None:
     if returncode == 0 or shown:
         return
     lines = [line.rstrip("\r\n") for line in tail] or [f"（Python 沒有留下錯誤訊息，結束碼 {returncode}）"]
+    why = ""
     try:
         window = popen(kind.error_window(file, python, returncode, list(tail)), cwd=str(file.parent),
                        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         _, handed = _read(window.stderr, kind, say)
         if window.wait() == 0 or handed:
             return
-    except OSError:  # 連課的 Python 都叫不起來
-        pass
-    say(f"{file.stem}：錯誤視窗開不了，Python 的錯誤訊息：")
+    except OSError as exc:  # 連課的 Python 都叫不起來
+        why = f"（{_why(exc)}）"
+    say(f"{file.stem}：錯誤視窗開不了{why}，Python 的錯誤訊息：")
     for line in lines:
         say(line)
 

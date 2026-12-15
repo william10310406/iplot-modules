@@ -1,4 +1,4 @@
-"""課程作業：出作業的老師從範本寫一份作業、在 iPLoT 裡選一個 case 看結果、按一顆鈕打包成學生包。按下去：列出這台電腦上的課。"""
+"""課程作業：一門課一格、一份作業一格，按一份作業看作業要求、操作做完的作業。按下去：列出這台電腦上的課。"""
 
 import ast
 import pathlib
@@ -6,6 +6,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ICON = "📚"
+NEEDS = ("os.open",)  # 作業頁面的參考資料用瀏覽器開網址（作業類型/互動頁面/shell.py 的 Out.browse）
 
 
 def _framework():
@@ -29,7 +30,7 @@ def _name(file, fallback):
                     and node.value.value.strip()):
                 return node.value.value
     except (SyntaxError, ValueError, OSError):
-        pass
+        return fallback
     return fallback
 
 
@@ -51,5 +52,7 @@ def run(app):
         app.log("還沒有課。按「新增一門課」開始")
         return
     for folder in courses:
-        venv = "已建" if (folder / ".venv").is_dir() else "還沒建"
-        app.log(f"{_name(folder / course.MARK, folder.name)}：{_homework_count(folder)} 份作業；.venv {venv}")
+        line = f"{_name(folder / course.MARK, folder.name)}：{_homework_count(folder)} 份作業"
+        if (folder / "新增作業").is_dir():  # 0.1 的課（框架建的）才有 .venv
+            line += f"；.venv {'已建' if (folder / '.venv').is_dir() else '還沒建'}"
+        app.log(line)

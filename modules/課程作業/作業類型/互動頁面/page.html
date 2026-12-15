@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>作業</title>
+<style>
+:root{--accent:#2563eb;--accent-dark:#1e40af;--ink:#1f2937;--soft:#6b7280;--line:#e5e7eb;--bg:#f5f7fb;--chip:#eef4ff;--chip-ink:#1d4ed8;--chip-line:#c7d7fe}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;font:13px/1.5 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;color:var(--ink);background:var(--bg)}
+/* 頂端：課名、作業名、分頁 */
+header{flex:none;display:flex;align-items:center;gap:10px;padding:8px 12px;background:linear-gradient(90deg,#1e3a8a,#2563eb);color:#fff}
+.titles{min-width:0;flex:1}
+.course{font-size:10px;letter-spacing:.08em;opacity:.75}
+h1{font-size:14px;font-weight:600;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav{flex:none;display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(255,255,255,.14)}
+.tab{border:0;background:none;font:inherit;font-size:12px;padding:3px 10px;border-radius:999px;color:rgba(255,255,255,.85);cursor:pointer}
+.tab:hover{background:rgba(255,255,255,.12)}
+.tab.on{background:#fff;color:var(--accent-dark);font-weight:600}
+section{display:none;flex:1;min-height:0;overflow:auto;padding:12px}
+section.on{display:block}
+#work.on{display:flex;flex-direction:column;overflow:hidden;padding:0}
+/* 卡片：作業要求、說明、參考資料、開始提示都用 */
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:10px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.card h3,.card h4{margin:0 0 6px;font-size:13px;color:var(--accent-dark);display:flex;align-items:center;gap:6px}
+.card h3::before,.card h4::before{content:"";width:3px;height:13px;border-radius:2px;background:var(--accent)}
+.card p{margin:4px 0}
+.card ul,.card ol{margin:4px 0;padding-left:20px}
+.card li{margin:2px 0}
+.card li .more{color:var(--soft)}
+.card table{border-collapse:collapse;margin:6px 0}
+.card th,.card td{border:1px solid var(--line);padding:3px 10px;text-align:left}
+.card th{background:var(--bg)}
+.more-link{color:var(--accent);cursor:pointer;text-decoration:underline}
+/* 操作：上排 */
+#bar{flex:none;display:flex;flex-wrap:wrap;gap:5px 16px;align-items:center;padding:6px 12px;background:#fff;border-bottom:1px solid var(--line)}
+#bar .grp{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+#bar select{flex:none;width:auto}
+select,input[type=number],input[type=text]{font:inherit;padding:2px 6px;border:1px solid #d0d5dd;border-radius:6px;background:#fff;color:var(--ink)}
+button.act{flex:none;white-space:nowrap;padding:3px 10px;font:inherit;border:1px solid #d0d5dd;border-radius:7px;background:#fff;color:var(--ink);cursor:pointer}
+button.act:hover:not(:disabled){background:#f2f4f7}
+button.act.main{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.act.main:hover:not(:disabled){background:var(--accent-dark)}
+button.act.chip{background:var(--chip);border-color:var(--chip-line);color:var(--chip-ink);border-radius:999px}
+button.act.chip:hover:not(:disabled){background:#dfe9ff}
+button.act.chip.missing,button.act.chip.nofile{background:#f3f4f6;border-color:var(--line);color:#9ca3af}
+button:disabled{opacity:.5;cursor:default}
+/* 操作：左欄與右邊 */
+#cols{flex:1;min-height:0;display:flex}
+#side{flex:0 0 176px;overflow:auto;padding:10px 10px 10px 12px;background:#fafbfc;border-right:1px solid var(--line)}
+#side.hidden{display:none}
+#side button.act{display:block;width:100%;margin:4px 0}
+#side .gap{height:6px}
+#main{flex:1;min-width:0;overflow:auto;padding:10px 12px}
+.group{margin-bottom:9px}
+.group>.name{font-size:11px;color:var(--soft);margin-bottom:2px}
+.group>.name span{color:var(--accent-dark);font-weight:600}
+.group label{display:block;white-space:nowrap}
+.group.inline{white-space:nowrap}
+.group.inline label{display:inline-block;margin-right:6px}
+.group input[type=radio]{margin:0 3px 0 0;vertical-align:-1px;accent-color:var(--accent)}
+.group input[type=checkbox],input[type=range]{accent-color:var(--accent)}
+.group input[type=number],.group input[type=text]{width:100%}
+.group.off{opacity:.4}
+select,input[type=range]{width:100%}
+#status{color:var(--soft);font-size:11px;min-height:16px;margin-bottom:4px;user-select:text}
+#error{display:none;margin-bottom:8px;padding:8px 10px;border:1px solid #fca5a5;background:#fef2f2;border-radius:8px;color:#b91c1c;white-space:pre-wrap;font:12px/1.5 Menlo,Consolas,monospace}
+#figs img{display:block;max-width:100%;height:auto;margin:0 auto 8px;background:#fff;border:1px solid var(--line);border-radius:8px;cursor:zoom-in}
+#figs.pick img{cursor:crosshair}
+#play{display:none;gap:6px;align-items:center;justify-content:center;margin-bottom:8px;color:var(--soft);font-size:11px}
+#play.on{display:flex}
+#play button{font:inherit;font-size:12px;padding:2px 12px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;cursor:pointer}
+pre{margin:0;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:8px;font:11px/1.5 Menlo,Consolas,monospace;white-space:pre;overflow-x:auto}
+#text:empty{display:none}
+#files{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#files button{padding:4px 12px;font:inherit;border:1px solid var(--chip-line);border-radius:7px;background:var(--chip);color:var(--chip-ink);cursor:pointer}
+#hint .card{max-width:560px;margin:4px auto 10px}
+#zoom{display:none;position:fixed;inset:0;z-index:10;background:#fff;overflow:auto;cursor:zoom-out}
+#zoom.on{display:block}
+#zoom img{display:block;max-width:none}
+/* 參考資料 */
+.refs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.ref{display:flex;flex-direction:column;margin:0}
+.ref .head{display:flex;align-items:center;gap:6px;margin-bottom:4px;min-width:0}
+.badge{flex:none;font-size:10px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--chip-ink)}
+.badge.k-影片{background:#fee2e2;color:#b91c1c}
+.badge.k-PDF{background:#fef3c7;color:#92400e}
+.badge.k-報告{background:#dcfce7;color:#166534}
+.badge.gone{background:#f3f4f6;color:#6b7280}
+.ref .name{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.ref .text{color:#374151;flex:1}
+.ref .foot{display:flex;align-items:center;gap:8px;margin-top:8px}
+.ref .where{flex:1;min-width:0;font-size:11px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:text}
+#refstatus{color:var(--soft);font-size:11px;min-height:16px;margin:0 0 8px}
+</style>
+</head>
+<body>
+<header>
+  <div class="titles"><div class="course" id="course"></div><h1 id="title"></h1></div>
+  <nav>
+    <button class="tab on" data-tab="brief">作業要求</button>
+    <button class="tab" data-tab="work">操作</button>
+    <button class="tab" data-tab="note">說明</button>
+    <button class="tab" data-tab="refs">參考資料</button>
+  </nav>
+</header>
+<section id="brief" class="on"></section>
+<section id="work">
+  <div id="bar"></div>
+  <div id="cols">
+    <div id="side"></div>
+    <div id="main">
+      <div id="status"></div>
+      <div id="error"></div>
+      <div id="hint"></div>
+      <div id="figs"></div>
+      <div id="play"><button id="pp">暫停</button><button id="rp">重播</button><span id="fno"></span></div>
+      <pre id="text"></pre>
+      <div id="files"></div>
+    </div>
+  </div>
+</section>
+<section id="note"></section>
+<section id="refs"><div id="refstatus"></div><div class="refs" id="reflist"></div></section>
+<div id="zoom" title="點一下關閉"><img id="zoomimg"></div>
+<script>
+const D = /*DATA*/null;
+const $ = (id) => document.getElementById(id);
+let started = false, running = false, again = null;
+let frames = [], frame = 0, timer = null, movie = null, asking = null, seen = null;
+
+function tick() {
+  if (!frames.length) return;
+  movie.src = "data:image/png;base64," + frames[frame];
+  $("fno").textContent = (frame + 1) + " / " + frames.length;
+  if (frame + 1 < frames.length) frame += 1;
+  else if (timer && timer.loop) frame = 0;
+  else pause(true);
+}
+function pause(yes) {
+  if (timer) { clearInterval(timer.id); timer = null; }
+  if (!yes && frames.length) {
+    if (frame + 1 >= frames.length) frame = 0;
+    timer = {id: setInterval(tick, frames.interval), loop: frames.loop};
+  }
+  $("pp").textContent = timer ? "暫停" : "繼續";
+  document.querySelectorAll("button.act[data-alt]").forEach((b) => { b.textContent = timer || !frames.length ? b.dataset.label : b.dataset.alt; });
+}
+function play(list, how) {
+  pause(true);
+  frames = list; frames.interval = Math.max(how.interval || 40, 15); frames.loop = !!how.loop; frame = 0;
+  movie = el("img", {});
+  $("figs").appendChild(movie);
+  $("play").classList.add("on");
+  tick(); pause(false);
+}
+function player(command) {
+  if (!frames.length) return;
+  if (command === "replay") { frame = 0; pause(true); pause(false); }
+  else if (timer || frame + 1 < frames.length) pause(!!timer);   // 播完了再按暫停：不動（要再看按重播）
+}
+
+function fail(e) { return {error: String(e)}; }
+function changed() { if (D.on_change) act(D.on_change); }
+function addOptions(select, c) {
+  c.options.forEach(([value, text]) => select.appendChild(el("option", {value: value, textContent: text, selected: value === c.value})));
+}
+// 換掉畫面前先清空圖、動畫和開始提示
+function clearStage() {
+  pause(true); frames = []; $("play").classList.remove("on");
+  $("hint").textContent = "";
+  $("figs").textContent = "";
+}
+
+function el(tag, props, kids) {
+  const e = Object.assign(document.createElement(tag), props || {});
+  (kids || []).forEach((k) => e.appendChild(typeof k === "string" ? document.createTextNode(k) : k));
+  return e;
+}
+
+// 作業檔裡的純文字（NOTE、HINT）排成卡片：【標題】開一張卡，「1.」是編號清單，「- 」是清單，
+// 縮排的行接在上一項後面，其他是段落。
+function cards(text, into, firstTitle) {
+  let card = null, list = null, item = null;
+  const open = (title) => {
+    card = el("div", {className: "card"});
+    if (title) card.appendChild(el("h4", {textContent: title}));
+    into.appendChild(card); list = null; item = null;
+  };
+  String(text || "").split("\n").forEach((line) => {
+    const s = line.trim();
+    if (!s) { list = null; item = null; return; }
+    const head = s.match(/^【(.+?)】\s*(.*)$/);
+    if (head) { open(head[1]); if (head[2]) card.appendChild(el("p", {textContent: head[2]})); return; }
+    if (!card) open(firstTitle || "");
+    const num = s.match(/^(\d+)[.、]\s*(.*)$/), dot = s.match(/^[-・•]\s*(.*)$/);
+    if (num || dot) {
+      const tag = num ? "OL" : "UL";
+      if (!list || list.tagName !== tag) { list = el(tag.toLowerCase(), {}); if (num) list.start = +num[1]; card.appendChild(list); }
+      item = el("li", {textContent: num ? num[2] : dot[1]});
+      list.appendChild(item);
+      return;
+    }
+    if (item && /^\s/.test(line)) { item.appendChild(el("div", {className: "more", textContent: s})); return; }
+    list = null; item = null;
+    card.appendChild(el("p", {textContent: s}));
+  });
+}
+
+// 要求.md 變成的 HTML：每個標題連同下面的內容收進一張卡
+function briefCards(html) {
+  const box = el("div", {}); box.innerHTML = html;    // 要求.md 由 Python 那邊跳脫過
+  const out = $("brief"); let card = null;
+  Array.from(box.childNodes).forEach((n) => {
+    if (/^H[1-4]$/.test(n.nodeName) || !card) { card = el("div", {className: "card"}); out.appendChild(card); }
+    card.appendChild(n);
+  });
+  if (D.refs.length) {
+    const go = el("span", {className: "more-link", textContent: "參考資料（" + D.refs.length + " 份）"});
+    go.addEventListener("click", () => tab("refs"));
+    out.appendChild(el("div", {className: "card"}, [el("h3", {textContent: "參考資料"}), el("p", {}, ["老師給的網頁、影片、講義與報告，整理在 ", go, "。"])]));
+  }
+}
+
+function refCards() {
+  const list = $("reflist");
+  if (!D.refs.length) { list.appendChild(el("p", {textContent: "這份作業沒有參考資料。"})); return; }
+  D.refs.forEach((r) => {
+    const badges = [el("span", {className: "badge k-" + r.kind, textContent: r.kind})];
+    if (r.missing) badges.push(el("span", {className: "badge gone", textContent: "未附檔"}));
+    const b = el("button", {className: "act chip" + (r.missing ? " missing" : ""), textContent: r.missing ? "沒有檔案" : r.kind === "報告" ? "產生／打開" : "打開"});
+    b.disabled = !!r.missing;
+    b.addEventListener("click", () => act(r.id));
+    list.appendChild(el("div", {className: "card ref"}, [
+      el("div", {className: "head"}, [...badges, el("span", {className: "name", textContent: r.title})]),
+      el("div", {className: "text", textContent: r.note}),
+      el("div", {className: "foot"}, [el("span", {className: "where", textContent: r.where, title: r.where}), ...(r.id ? [b] : [])]),
+    ]));
+  });
+}
+
+function tab(name) {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x.dataset.tab === name));
+  document.querySelectorAll("section").forEach((s) => s.classList.toggle("on", s.id === name));
+  if (name === "work" && !started) changed();
+}
+
+function build() {
+  document.title = D.name;
+  $("title").textContent = D.name;
+  $("course").textContent = D.course;
+  briefCards(D.brief);
+  cards(D.note, $("note"), "說明");
+  if (!D.note) $("note").appendChild(el("p", {textContent: "這份作業沒有寫說明。"}));
+  refCards();
+  const side = $("side"), made = {}, refs = {};
+  D.refs.forEach((r) => { refs[r.id] = r; });
+  D.controls.forEach((c) => {
+    if (D.top.indexOf(c.id) >= 0 && c.kind === "select") {   // 上排的選單：只有選單本身，不放標題
+      const s = el("select", {name: c.id, title: c.label});
+      addOptions(s, c);
+      if (c.auto !== false) s.addEventListener("change", changed);
+      made[c.id] = s;
+      return;
+    }
+    const g = el("div", {className: "group" + (c.inline ? " inline" : ""), id: "g-" + c.id}, [el("div", {className: "name", textContent: c.label})]);
+    if (c.kind === "radio") {
+      c.options.forEach(([value, text]) => {
+        const input = el("input", {type: "radio", name: c.id, value: value, checked: value === c.value});
+        g.appendChild(el("label", {}, [input, " " + text]));
+      });
+    } else if (c.kind === "select") {
+      const s = el("select", {name: c.id});
+      addOptions(s, c);
+      g.appendChild(s);
+    } else if (c.kind === "check") {
+      const input = el("input", {type: "checkbox", name: c.id, checked: c.value === "1"});
+      g.textContent = "";
+      g.appendChild(el("label", {}, [input, " " + c.label]));
+    } else if (c.kind === "number" || c.kind === "text") {
+      g.appendChild(el("input", Object.assign({type: c.kind, name: c.id, value: c.value},
+        c.kind === "number" ? {min: c.min, max: c.max, step: c.step || "any"} : {})));
+    } else if (c.kind === "slider") {
+      const shown = el("span", {textContent: " " + c.value});
+      g.firstChild.appendChild(shown);
+      const r = el("input", {type: "range", name: c.id, min: c.min, max: c.max, step: c.step || 1, value: c.value});
+      r.addEventListener("input", () => { shown.textContent = " " + r.value; });
+      g.appendChild(r);
+    }
+    if (c.auto !== false) g.addEventListener("change", changed);
+    side.appendChild(g);
+  });
+  side.appendChild(el("div", {className: "gap"}));
+  D.actions.forEach((a) => {
+    const r = refs[a.id], doc = r || a.id === "mknote" || a.id === "space";
+    const b = el("button", {className: "act" + (a.main ? " main" : "") + (doc ? " chip" : "") + (r && r.missing ? " nofile" : ""),
+                            textContent: a.label, title: r ? r.title + "：" + r.note : (a.tip || "")});
+    b.dataset.kind = doc ? "doc" : "act";
+    if (a.player) {
+      b.classList.add("stop");                 // 跟停止一樣：計算中也按得到
+      if (a.alt) { b.dataset.label = a.label; b.dataset.alt = a.alt; }
+      b.addEventListener("click", () => player(a.player));
+    } else if (a.stop) { b.classList.add("stop"); b.addEventListener("click", () => { if (running) window.pywebview.api.stop(); }); }
+    else b.addEventListener("click", () => act(a.id));
+    if (D.top.indexOf(a.id) >= 0) made[a.id] = b; else if (!r) side.appendChild(b);   // 參考資料的按鈕不在上排時，只放在「參考資料」分頁
+  });
+  let last = null, grp = null;                 // 上排照 TOP 的順序；種類換了（資料／動作／選單）就另起一組，組和組之間留較寬的空隙
+  D.top.forEach((id) => {
+    const m = made[id];
+    if (!m) return;
+    const kind = m.tagName === "SELECT" ? "opt" : m.dataset.kind;
+    if (kind !== last) { grp = el("span", {className: "grp"}); $("bar").appendChild(grp); }
+    grp.appendChild(m); last = kind;
+  });
+  $("zoom").addEventListener("click", () => $("zoom").classList.remove("on"));
+  $("figs").classList.toggle("pick", !!D.on_click);
+  $("pp").addEventListener("click", () => player("pause"));
+  $("rp").addEventListener("click", () => player("replay"));
+  if (D.hint !== null) { side.classList.add("hidden"); cards(D.hint, $("hint"), "開始"); started = true; }
+  document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => tab(t.dataset.tab)));
+  disable(D.disabled);
+}
+
+function values() {
+  const v = {};
+  D.controls.forEach((c) => {
+    const picked = document.querySelector(c.kind === "radio" ? `input[name="${c.id}"]:checked` : `[name="${c.id}"]`);
+    v[c.id] = !picked ? c.value : c.kind === "check" ? (picked.checked ? "1" : "0") : picked.value;
+  });
+  return v;
+}
+
+function disable(ids) {
+  D.controls.forEach((c) => {
+    const off = ids.indexOf(c.id) >= 0;
+    if ($("g-" + c.id)) $("g-" + c.id).classList.toggle("off", off);
+    document.querySelectorAll(`[name="${c.id}"]`).forEach((i) => { i.disabled = off; });
+  });
+}
+
+function zoom(img) {                            // 放大：整個視窗顯示原尺寸的圖，可以捲；點一下關掉
+  $("zoomimg").src = img.src;
+  $("zoom").classList.add("on");
+}
+function picture(src, index) {
+  const img = el("img", {src: "data:image/png;base64," + src, title: D.on_click ? "點一下選位置；連點兩下放大" : "點一下放大"});
+  if (D.on_click) {
+    let wait = null;
+    img.addEventListener("click", (e) => {
+      const box = img.getBoundingClientRect(), spot = [index, (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height];
+      clearTimeout(wait);
+      wait = setTimeout(() => act(D.on_click, spot), 250);   // 等一下：連點兩下是放大，不是選位置
+    });
+    img.addEventListener("dblclick", () => { clearTimeout(wait); zoom(img); });
+  } else img.addEventListener("click", () => zoom(img));
+  return img;
+}
+
+function say(text) { $("status").textContent = text; $("refstatus").textContent = text; }
+
+function act(name, spot) {
+  if (!window.pywebview || !window.pywebview.api) { say("頁面還沒準備好，再按一次"); return; }
+  if (running) { if (!spot) again = name; return; }      // 還在算：只記最後一次要做的，算完再做
+  started = running = true;
+  say("計算中…");
+  document.querySelectorAll("button.act:not(.stop)").forEach((b) => { b.disabled = true; });
+  asking = setInterval(() => {                 // 計算中每隔一下問 Python 做到哪
+    window.pywebview.api.progress().then((p) => {
+      if (!running || !p) return;
+      if (p.text) say(p.text);
+      if (p.image && p.image !== seen) {         // 計算中途送來的圖：先顯示，算完會被最後的結果換掉
+        seen = p.image; clearStage();
+        $("figs").appendChild(el("img", {src: "data:image/png;base64," + p.image}));
+      }
+    }, () => {});
+  }, 300);
+  const call = spot ? window.pywebview.api.click(spot[0], spot[1], spot[2], values()) : window.pywebview.api.act(name, values());
+  call.then(show, (e) => show(fail(e))).then(() => {
+    running = false;
+    clearInterval(asking);
+    document.querySelectorAll("button.act").forEach((b) => { b.disabled = b.classList.contains("missing"); });
+    if (again) { const next = again; again = null; act(next); }
+  });
+}
+
+function show(r) {
+  say(r.status || "");
+  $("error").style.display = r.error ? "block" : "none";
+  $("error").textContent = r.error || "";
+  if (r.error) $("refstatus").textContent = r.error;
+  if (r.disabled) disable(r.disabled);
+  if (r.side === true || r.side === false) $("side").classList.toggle("hidden", !r.side);
+  if (r.player) player(r.player);
+  if (r.error || r.keep) return;               // 出錯、或只是開檔存檔：留著原本的圖
+  clearStage();
+  $("files").textContent = "";
+  (r.files || []).forEach((name) => {
+    const b = el("button", {textContent: name});
+    b.addEventListener("click", () => window.pywebview.api.open_file(name).then(show, (e) => show(fail(e))));
+    $("files").appendChild(b);
+  });
+  const images = r.images || [];
+  if (r.animate && images.length) play(images, r.animate);
+  else images.forEach((src, i) => $("figs").appendChild(picture(src, i)));
+  $("text").textContent = r.text || "";
+}
+
+build();
+</script>
+</body>
+</html>
