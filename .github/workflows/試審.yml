@@ -1,0 +1,30 @@
+name: 試審
+
+# 手動跑：確認收件用的 Claude 訂閱權杖還能用（iPLoT D204）。拿一個已經收下的小模組審一次，不改任何東西、不留言。
+# 權杖一年到期；換了新的權杖之後也來按一次。
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    environment: receive  # 權杖放在這個 environment，只准 main 拿
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - run: npm install -g @anthropic-ai/claude-code@2.1.356
+      # --folder 在模組有舊問題時也會回 1，所以不看結束碼，只看有沒有真的用訂閱審成
+      - run: |
+          python tools/claude_review.py --folder "modules/開工" > "$RUNNER_TEMP/trial.md" || true
+          cat "$RUNNER_TEMP/trial.md"
+          grep -q "算在 Claude 訂閱裡" "$RUNNER_TEMP/trial.md" || { echo "::error::Claude 沒有審成，請看上面寫的原因。"; exit 1; }
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

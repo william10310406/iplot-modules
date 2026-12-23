@@ -7,7 +7,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RECEIVE = ROOT / ".github/workflows/收模組.yml"
 TEST = ROOT / ".github/workflows/測試.yml"
 REVIEW = ROOT / ".github/workflows/審查.yml"
-WORKFLOWS = [RECEIVE, TEST, REVIEW]
+TRIAL = ROOT / ".github/workflows/試審.yml"
+WORKFLOWS = [RECEIVE, TEST, REVIEW, TRIAL]
 FORM = ROOT / ".github/ISSUE_TEMPLATE/上傳模組.yml"
 CONFIG = ROOT / ".github/ISSUE_TEMPLATE/config.yml"
 
@@ -202,3 +203,14 @@ def test_review_job_uploads_the_record_and_still_fails_after():
     body = text(REVIEW)
     assert body.index("uses: actions/upload-artifact@") < body.index('run: exit "$(cat "$RUNNER_TEMP/review-exit")"')
     assert "IPLOT_REVIEW_RECORD: ${{ runner.temp }}/review-record" in body and "retention-days: 90" in body
+
+
+def test_only_main_jobs_get_the_plan_token_and_nobody_gets_a_paid_key():
+    """訂閱權杖（iPLoT D204）只給收件與試審，兩個都在 environment `receive`（只准 main）；付費金鑰哪裡都不放。"""
+    assert not any("ANTHROPIC_API_KEY" in text(p) for p in (ROOT / ".github/workflows").glob("*.yml"))
+    users = {p.name for p in (ROOT / ".github/workflows").glob("*.yml") if "secrets.CLAUDE_CODE_OAUTH_TOKEN" in text(p)}
+    assert users == {RECEIVE.name, TRIAL.name}
+    assert any(line.startswith("    environment: receive") for line in jobs(TRIAL)["trial"])
+    assert "secrets." not in text(REVIEW)
+    pins = {re.search(r"claude-code@(\S+)", text(p)).group(1) for p in (RECEIVE, TRIAL)}
+    assert len(pins) == 1 and re.fullmatch(r"\d+\.\d+\.\d+", pins.pop())

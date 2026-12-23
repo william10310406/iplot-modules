@@ -30,8 +30,9 @@ jobs:
             3.10
             3.12
       - run: python3.10 -c "import sys; print(sys.version)"
-      # 審查機器人的 Claude 層（iPLoT D188）：沒設 ANTHROPIC_API_KEY 就跳過；上傳的東西只當資料交給 Claude，不執行
-      - run: python -m pip install "anthropic>=2.15,<3"
+      # 審查機器人的 Claude 層（iPLoT D188、D204）：只審別人上傳的，用 William 的 Claude 訂閱（claude setup-token 的權杖，
+      # 放在 environment receive），不用付費金鑰；沒設就跳過。上傳的東西只當資料交給 Claude，不執行、不給工具
+      - run: npm install -g @anthropic-ai/claude-code@2.1.356
       # 收下的模組要推進 main，main 保護（D190）只讓例外名單上的推：用部署金鑰推（2026-12-04 William 選；
       # Actions 內建的 token 加不進例外名單）。金鑰只在這一步、只寫成檔給 git 用：環境變數先拿掉、跑完就刪，
       # 別的步驟與 job 都拿不到；GitHub 的主機金鑰寫死，不接受第一次看到的。
@@ -48,7 +49,7 @@ jobs:
           python -I tools/receive.py
         env:
           GH_TOKEN: ${{ github.token }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           RECEIVE_DEPLOY_KEY: ${{ secrets.RECEIVE_DEPLOY_KEY }}
   build:
     needs: receive
