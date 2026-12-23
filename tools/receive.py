@@ -243,6 +243,7 @@ class Accepted:
 
 DEPS_REMARK = ("這個模組沒照 iPLoT 寫模組的規則（repo 裡的 AGENTS.md）或沒過審查機器人：{problems}。照樣收了；"
                "不改的話，iPLoT 換版本時它比較容易壞。給 AI 助手改的話，叫它先讀 AGENTS.md。")
+CLAUDE_MISSED = "Claude 這次沒有審成，這一版只跑了程式做的檢查。模組照樣收了，你不用重傳。"
 RULE_NAMES = {"R1": "用名字碰別的模組", "R2": "import 了核心的內部", "R3": "猜環境", "R4": "第三方套件沒有退路或用了套件內部",
               "R5": "用到的沒寫在 NEEDS", "R11": "另開程序把錯誤輸出丟掉",
               "R12": "自己的檔跟標準庫或 core、ui 同名"}
@@ -267,14 +268,18 @@ def review_problems(folder: Path) -> list[str]:
 
 
 def claude_problems(folder: Path, rule_layer: list[str]) -> tuple[list[str], bool]:
-    """審查機器人的 Claude 層（tools/claude_review.py，逐字抄自 iPLoT）：嚴重與建議各一句；第二個值是有沒有「嚴重」。
-    沒設 ANTHROPIC_API_KEY 就跳過。只審程式，不審言論。上傳的東西只當資料交給 Claude，Claude 沒有工具可用。"""
+    """審查機器人的 Claude 層（tools/claude_review.py，逐字抄自 iPLoT）：嚴重與建議各一句；第二個值是有沒有審成
+    （用量到上限、權杖過期、Claude 拒絕都算沒審成，原因只寫進 Actions 的紀錄）。沒設訂閱權杖就跳過。
+    只審程式，不審言論。上傳的東西只當資料交給 Claude，Claude 沒有工具可用。"""
     result, _ = claude_review.review_upload(folder, "\n".join(rule_layer) or "規則層沒有找到問題。")
     if not result:
+        return [], True
+    if result.get("refused"):
+        print(f"::warning::Claude 沒有審成：{result['summary']}".replace("\n", " "))
         return [], False
     found = [f"Claude 審查（{f['severity']}，{f['file'].split('/', 1)[-1]}）：{f['title']}"
              for f in result["findings"] if f["severity"] in ("嚴重", "建議")]
-    return found, claude_review.blocking(result)
+    return found, True
 
 
 def examine(issue: dict, form: gh.Form, zip_path: Path, zip_sha256: str, root: Path, registry_data: dict,
@@ -297,9 +302,10 @@ def examine(issue: dict, form: gh.Form, zip_path: Path, zip_sha256: str, root: P
         return checked
     deps = dependency_problems(unpacked.folder, registry_data)
     reviewed = review_problems(unpacked.folder)
-    judged, severe = claude_problems(unpacked.folder, reviewed)
-    if (deps or reviewed or severe) and user_id == licensing.OWNER_RA_ID:  # 維護者的要守規則；別人的只警告（iPLoT D160、D188）
-        return refuse("deps", problems="；".join(_shown(deps + reviewed + judged)))
+    if (deps or reviewed) and user_id == licensing.OWNER_RA_ID:  # 維護者的要守規則；別人的只警告（iPLoT D160、D188）
+        return refuse("deps", problems="；".join(_shown(deps + reviewed)))
+    # Claude 只審別人的（iPLoT D203）：維護者自己上傳的不叫
+    judged, asked = ([], True) if user_id == licensing.OWNER_RA_ID else claude_problems(unpacked.folder, reviewed)
     deps = _shown(deps + reviewed + judged)
     entry = registry_data.get(k)
     licensed = licensing.apply(unpacked, user_id, login, now.year, (entry or {}).get("copyright", []), licenses,
@@ -318,6 +324,8 @@ def examine(issue: dict, form: gh.Form, zip_path: Path, zip_sha256: str, root: P
     if not ok:
         return refuse("held", reason=reason)
     deps_remark = (DEPS_REMARK.format(problems="；".join(deps)),) if deps else ()
+    if not asked:
+        deps_remark += (CLAUDE_MISSED,)
     return Accepted(upload, unpacked, checked.remarks + version.remarks + deps_remark)
 
 

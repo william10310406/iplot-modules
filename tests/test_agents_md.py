@@ -93,17 +93,45 @@ def test_someone_elses_risky_module_is_received_with_a_warning(repo, python310, 
 
 def test_claude_is_skipped_without_a_key(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
     folder = tmp_path / "整理桌面"
     folder.mkdir()
     (folder / "iplot.py").write_text(RISKY, encoding="utf-8")
-    assert receive.claude_problems(folder, []) == ([], False)
+    assert receive.claude_problems(folder, []) == ([], True)
 
 
-def test_claude_findings_become_sentences_and_only_severe_blocks(tmp_path, monkeypatch):
+def test_claude_findings_become_sentences(tmp_path, monkeypatch):
     finding = {"category": "資訊安全", "file": "整理桌面/iplot.py", "line": 6, "why": "w", "fix": "f"}
     result = {"summary": "看了", "findings": [{**finding, "severity": "建議", "title": "路徑沒檢查"},
                                              {**finding, "severity": "小事", "title": "命名"}]}
     monkeypatch.setattr(receive.claude_review, "review_upload", lambda folder, rules: (result, []))
-    assert receive.claude_problems(tmp_path, []) == (["Claude 審查（建議，iplot.py）：路徑沒檢查"], False)
+    assert receive.claude_problems(tmp_path, []) == (["Claude 審查（建議，iplot.py）：路徑沒檢查"], True)
     result["findings"][0]["severity"] = "嚴重"
-    assert receive.claude_problems(tmp_path, [])[1] is True
+    assert receive.claude_problems(tmp_path, []) == (["Claude 審查（嚴重，iplot.py）：路徑沒檢查"], True)
+
+
+def _claude_says(monkeypatch, result):
+    calls = []
+    monkeypatch.setattr(receive.claude_review, "review_upload", lambda folder, rules: calls.append(folder) or (result, []))
+    return calls
+
+
+SEVERE = {"summary": "看了", "findings": [{"severity": "嚴重", "category": "資訊安全", "file": "整理桌面/iplot.py", "line": 6,
+                                          "title": "偷送檔案", "why": "w", "fix": "f"}]}
+
+
+def test_claude_reviews_other_peoples_uploads_only(repo, python310, tmp_path, monkeypatch):
+    """Claude 只審別人上傳的（iPLoT D203）：維護者自己上傳的不叫，別人的照收、把 Claude 找到的寫在回覆裡。"""
+    calls = _claude_says(monkeypatch, SEVERE)
+    upload(repo, python310, tmp_path, 1, login="william10310406", user_id=RA_ID)
+    assert calls == []
+    api, _ = upload(repo, python310, tmp_path, 2, name="別人的")
+    assert len(calls) == 1 and "Claude 審查（嚴重，iplot.py）：偷送檔案" in api.comments[2][0]
+
+
+def test_a_review_that_did_not_happen_is_said_out_loud(repo, python310, tmp_path, monkeypatch, capsys):
+    """用量到上限、權杖過期：以前靜靜收下、看起來像審過沒問題；現在回覆裡說沒審成，原因只留在 Actions 的紀錄。"""
+    _claude_says(monkeypatch, {"summary": "Claude 審查失敗：session limit", "findings": [], "refused": True})
+    api, _ = upload(repo, python310, tmp_path, 1)
+    assert receive.CLAUDE_MISSED in api.comments[1][0] and "session limit" not in api.comments[1][0]
+    assert "::warning::" in capsys.readouterr().out
